@@ -1,0 +1,21 @@
+{
+  "name": "tasks-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build && node preview.js",
+    "dev": "vite",
+    "start": "vite preview",
+    "test": "npm run build && node --test --test-reporter=spec *.test.js"
+  },
+  "dependencies": {
+    "lucide-react": "0.577.0",
+    "react": "19.2.7",
+    "react-dom": "19.2.7"
+  },
+  "devDependencies": {
+    "linkedom": "^0.18.12",
+    "prettier": "^3.8.3",
+    "vite": "8.2.1"
+  }
+}

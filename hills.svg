@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 144" preserveAspectRatio="none">
+<defs>
+<linearGradient id="sky"><stop stop-color="#fff4e7"/><stop offset="1" stop-color="#ffdfbe"/></linearGradient>
+<linearGradient id="fade"><stop stop-color="#fff4e7"/><stop offset=".27" stop-color="#fff4e7" stop-opacity=".95"/><stop offset=".62" stop-color="#fff4e7" stop-opacity="0"/></linearGradient>
+<path id="fir" d="M0 0l-4 14 2-1-6 12 4-1-7 13 6-2-8 14 12-3v8h2v-8l12 3-8-14 6 2-7-13 4 1-6-12 2 1Z"/>
+<g id="grove"><use href="#fir" transform="translate(0 6) scale(.55)"/><use href="#fir" transform="translate(11 0) scale(.68)"/><use href="#fir" transform="translate(19 14) scale(.4)"/><use href="#fir" transform="translate(28 8) scale(.55)"/></g>
+<path id="bird" d="M0 0Q6 0 9 5Q11 0 18 -2Q10 2 9 8Q6 3 0 0"/>
+</defs>
+<path fill="url(#sky)" d="M0 0h960v144H0z"/>
+<circle cx="719" cy="64" r="40" fill="#fff9df"/>
+<g fill="#fff9ed" opacity=".85"><path d="M461 51h117q-8-6-29-5q-16-20-34-3q-18-6-28 5zM770 31h103l-18-3q-7-9-19-5q-14-16-31 2zM594 79h116l-20-4q-9-8-23-7q-17-13-29 3q-16-2-20 5Z"/></g>
+<path fill="#fac89d" d="M250 124L450 85 496 91 559 72 602 83 640 75 710 91 782 61 797 63 857 44 882 52 960 25V144H250Z"/>
+<path fill="#f5ac7c" d="M280 122Q370 110 430 96T527 92L571 101 609 95 652 104 706 92 739 89 815 73 852 76 960 47V144H280Z"/>
+<path fill="#ed9367" d="M220 144L385 112 436 115 490 102 549 111 585 109 680 127 751 122 793 108 865 92 905 71 960 64V144Z"/>
+<path fill="#d86e4a" d="M374 144Q483 108 558 124T697 144M648 144Q764 117 801 115T920 84L960 77V144"/>
+<g fill="#d86e4a"><use href="#grove" x="825" y="80"/><use href="#grove" x="852" y="75"/><use href="#grove" x="886" y="62"/><use href="#grove" x="908" y="60"/><use href="#grove" x="938" y="50"/></g>
+<g fill="#ac503b"><path d="M753 144L833 126 880 119 960 93V144Z"/><use href="#grove" x="801" y="102"/><use href="#grove" x="845" y="93"/><use href="#fir" x="880" y="75"/><use href="#fir" transform="translate(903 49) scale(1.35)"/><use href="#fir" x="921" y="65"/><use href="#fir" transform="translate(945 20) scale(1.85)"/></g>
+<g fill="#965036"><use href="#bird" x="603" y="32"/><use href="#bird" transform="translate(633 23) scale(.7)"/><use href="#bird" transform="translate(632 45) scale(.5)"/></g>
+<path fill="url(#fade)" d="M0 0h960v144H0z"/>
+</svg>
