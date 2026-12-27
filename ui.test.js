@@ -118,3 +118,42 @@ test("cached account opens without authentication and queues offline edits", asy
   assert.ok(find("input[type=password]"));
   assert.doesNotMatch(stored, /password|Authorization/);
 });
+
+test("manage lists from sidebar, open family move and confirm local deletion", async () => {
+  const { window } = parseHTML(
+    '<html><body><div id="root"></div></body></html>',
+  );
+  let stored = JSON.stringify({ revision: 1, local: sample() });
+  Object.assign(globalThis, {
+    window,
+    document: window.document,
+    localStorage: { getItem: () => stored, setItem: (_, v) => (stored = v) },
+  });
+  const js = readdirSync("./dist/assets").find((f) => f.endsWith(".js"));
+  await import("./dist/assets/" + js + "?lists");
+  await wait(75);
+  const find = (s) => document.querySelector(s);
+  const click = async (el) => {
+    assert.ok(el);
+    el.click();
+    await wait(25);
+  };
+  await click(find(".sub").previousElementSibling);
+  await click(
+    [...document.querySelectorAll("button")].find(
+      (b) => b.textContent === "移动到其他清单",
+    ),
+  );
+  assert.match(find(".modal p").textContent, /3 个子任务/);
+  await click(find(".modal header button"));
+  await click(find(".manage"));
+  assert.equal(find("h2").textContent, "管理清单");
+  await click(find(".modal footer .red"));
+  assert.match(find(".modal p").textContent, /工作/);
+  assert.equal(JSON.parse(stored).local.lists.length, 4);
+  await click(find(".modal .danger"));
+  const data = JSON.parse(stored).local;
+  assert.equal(data.lists.length, 3);
+  assert.ok(!data.tasks.some((t) => t.list === "0"));
+  assert.equal(document.querySelectorAll(".manage").length, 3);
+});

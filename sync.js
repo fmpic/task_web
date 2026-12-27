@@ -27,7 +27,8 @@ function equivalent(a, b) {
 }
 export function count(data) {
   return (
-    (data.pending?.length || 0) + data.lists.filter((x) => x.pending).length
+    (data.pending?.length || 0) +
+    data.lists.filter((x) => x.pending || x.original).length
   );
 }
 export function settle(data, entry, local) {
@@ -46,6 +47,11 @@ export function settle(data, entry, local) {
   } else if (server) tasks.push(server);
   return { ...data, tasks, pending };
 }
+function matchesList(a, b) {
+  return (
+    a && a.name === b.name && a.color?.toLowerCase() === b.color?.toLowerCase()
+  );
+}
 export async function sync(api, data) {
   let latest = await api.read();
   if (!count(data)) return latest;
@@ -58,6 +64,19 @@ export async function sync(api, data) {
       await api.create(l);
       dirty = true;
     }
+  }
+  for (const list of data.lists.filter((l) => l.original || l.pending)) {
+    const server = latest.lists.find((l) => l.id === list.id);
+    if (list.pending && !server) continue;
+    if (matchesList(server, list)) continue;
+    if (!server || (!list.pending && !matchesList(server, list.original)))
+      throw Error(
+        "清单「" +
+          list.name +
+          "」远端已改变。请在管理清单中撤销本地修改，再同步。",
+      );
+    await api.modify(server, list);
+    dirty = true;
   }
   for (const entry of data.pending || []) {
     const { task, remove } = entry;
@@ -87,6 +106,15 @@ export async function sync(api, data) {
   }
   if (dirty) {
     latest = await api.read();
+    for (const list of data.lists.filter((l) => l.original)) {
+      if (
+        !matchesList(
+          latest.lists.find((l) => l.id === list.id),
+          list,
+        )
+      )
+        throw Error("服务器未确认清单修改，请检查权限或撤销修改。");
+    }
     // Only acknowledge writes that are visible on the server.
     if (
       data.lists.some(

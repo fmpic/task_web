@@ -24,6 +24,8 @@ import {
   Network,
   AlignLeft,
   Trash2,
+  Ellipsis,
+  FolderInput,
   Menu,
   CornerDownLeft,
   Settings2,
@@ -33,6 +35,14 @@ import {
 import { today, shift, toggle, colors, repeats } from "./tasks";
 import { client } from "./dav";
 import "./style.css";
+import {
+  editList,
+  withoutList,
+  family,
+  moveLocal,
+  moveRemote,
+  requireSynced,
+} from "./lists.js";
 import { workspace } from "./cache.js";
 import { sync, change, count, settle, same as equal } from "./sync.js";
 
@@ -95,6 +105,9 @@ function App({ initial }) {
     [edit, setEdit] = useState(null),
     [collapsed, setCollapsed] = useState({}),
     [expanded, setExpanded] = useState({});
+  const [managed, setManaged] = useState(null);
+  const [moving, setMoving] = useState([]);
+  const [destination, setDestination] = useState("");
   const [quick, setQuick] = useState(""),
     [side, setSide] = useState(() => window.innerWidth > 760),
     [day, setDay] = useState(today);
@@ -233,6 +246,72 @@ function App({ initial }) {
       if (!tasks.some((x) => equal(x, t))) setQuick("");
       if (t.parent)
         setExpanded((prev) => ({ ...prev, [t.list + t.parent]: true }));
+    });
+  }
+  async function verifyState() {
+    if ((await workspace()).revision !== state.revision)
+      throw Error("另一标签页已修改数据，请刷新后再试。");
+    if (!online || !api) throw Error("请先联网并登录 Radicale。");
+  }
+  function removeList() {
+    run(async () => {
+      const current = lists.find((l) => l.id === managed.id);
+      if (!current) throw Error("清单已不存在。");
+      if (remote && !current.pending) {
+        await verifyState();
+        requireSynced(data, [current.id]);
+        await api.deleteList(current, tasks);
+      }
+      if (remote && data.direct) {
+        await store({ account: null, cache: null });
+        setApi(null);
+      } else await update(withoutList(data, current.id));
+      go(0);
+      setManaged(null);
+      setEdit(null);
+      setQuick("");
+      setModal("");
+    });
+  }
+  function startMove() {
+    setError("");
+    try {
+      if (
+        JSON.stringify(tasks.find((t) => equal(t, edit))) !==
+        JSON.stringify(edit)
+      )
+        throw Error("请先保存当前任务的更改");
+      const group = family(tasks, edit);
+      setMoving(group);
+      setDestination("");
+      setModal("move");
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+  function finishMove() {
+    run(async () => {
+      const next = moveLocal(data, moving, destination);
+      if (remote) {
+        await verifyState();
+        requireSynced(data, [moving[0].list, destination]);
+        await moveRemote(api, moving, destination);
+        // Read the new resource URLs and ETags without disturbing other pending lists.
+        const fresh = await api.read();
+        const moved = moving.map((t) =>
+          fresh.tasks.find((x) => x.list === destination && x.id === t.id),
+        );
+        if (moved.some((t) => !t))
+          throw Error("服务器尚未确认移动，请同步核对。");
+        await update({
+          ...next,
+          tasks: next.tasks.map((t) => moved.find((x) => equal(t, x)) || t),
+        });
+      } else await update(next);
+      go(destination);
+      setModal("");
+      setMoving([]);
+      setEdit(null);
     });
   }
   function fresh(parent) {
@@ -475,6 +554,7 @@ function App({ initial }) {
                 title="新建清单"
                 onClick={() => {
                   setError("");
+                  setManaged(null);
                   setModal("list");
                 }}
               >
@@ -482,7 +562,24 @@ function App({ initial }) {
               </button>
             )}
           </h4>
-          {lists.map((l) => nav(l.id, l.name, List, l.color))}
+          {lists.map((l) => (
+            <div className="list-link" key={l.id}>
+              {nav(l.id, l.name, List, l.color)}
+              <button
+                className="manage"
+                disabled={busy}
+                aria-label={"管理清单 " + l.name}
+                title={"管理清单 " + l.name}
+                onClick={() => {
+                  setError("");
+                  setManaged(l);
+                  setModal("list");
+                }}
+              >
+                <Ellipsis />
+              </button>
+            </div>
+          ))}
           {!!tags.length && <h4>标签</h4>}
           {tags.map((x) => nav("#" + x, x, Hash, "#96999e"))}
         </nav>
@@ -675,7 +772,10 @@ function App({ initial }) {
                     {!data.direct && (
                       <button
                         className={remote ? "primary" : ""}
-                        onClick={() => setModal("list")}
+                        onClick={() => {
+                          setManaged(null);
+                          setModal("list");
+                        }}
                       >
                         <Plus />
                         {remote ? "新建清单" : "新建本地清单"}
@@ -790,6 +890,12 @@ function App({ initial }) {
               {edit.repeat && (
                 <small>勾选完成后，截止日期将推进到下一期。</small>
               )}
+              {existing && lists.length > 1 && (
+                <button type="button" onClick={startMove}>
+                  <FolderInput />
+                  移动到其他清单
+                </button>
+              )}
               {existing && (
                 <button
                   type="button"
@@ -822,6 +928,7 @@ function App({ initial }) {
                   onClick={() => save(edit, true)}
                 >
                   <Trash2 />
+                  删除任务
                 </button>
               )}
               <button type="button" onClick={close}>
@@ -836,48 +943,189 @@ function App({ initial }) {
           </form>
         </Modal>
       )}
-      {modal === "list" && (
-        <Modal title="新建清单" close={close}>
+      {modal === "move" && (
+        <Modal title="移动任务" close={close}>
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              const form = new FormData(e.currentTarget),
-                name = form.get("name").trim(),
+              finishMove();
+            }}
+          >
+            <p>
+              {moving[0].id !== edit.id
+                ? "你选择的是子任务，将连同根任务和同组子任务一起移动。"
+                : ""}
+              将「{moving[0].title}」
+              {moving.length > 1
+                ? "和 " + (moving.length - 1) + " 个子任务"
+                : ""}
+              从「{list(edit.list)?.name}」移至
+            </p>
+            <select
+              required
+              aria-label="目标清单"
+              value={destination}
+              onChange={(e) => setDestination(e.target.value)}
+            >
+              <option value="">选择目标清单</option>
+              {lists
+                .filter((l) => l.id !== edit.list && !l.missing)
+                .map((l) => (
+                  <option value={l.id} key={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+            </select>
+            {remote && (
+              <small>移动会立即更改服务器，请先登录并同步两个清单。</small>
+            )}
+            {error && <p className="red">{error}</p>}
+            <footer>
+              <button type="button" disabled={busy} onClick={() => open(edit)}>
+                返回
+              </button>
+              <button className="primary" disabled={busy || !destination}>
+                确认移动
+              </button>
+            </footer>
+          </form>
+        </Modal>
+      )}
+      {modal === "removeList" && (
+        <Modal title="删除清单" close={close}>
+          <p>
+            将永久删除「{managed.name}」及其中的{" "}
+            {tasks.filter((t) => t.list === managed.id).length}{" "}
+            项任务（含已完成任务和子任务）。
+          </p>
+          <p>
+            {remote && !managed.pending
+              ? "这会删除 Radicale 上的整个日历集合，并影响其他同步设备。" +
+                (data.direct ? "删除后将返回本地清单。" : "")
+              : managed.pending
+                ? "尚未同步的清单和相关改动将从本机移除。"
+                : "此操作无法撤销。"}
+          </p>
+          {error && <p className="red">{error}</p>}
+          <footer>
+            <button
+              disabled={busy}
+              onClick={() => {
+                setError("");
+                setModal("list");
+              }}
+            >
+              取消
+            </button>
+            <button disabled={busy} className="danger" onClick={removeList}>
+              确认删除清单
+            </button>
+          </footer>
+        </Modal>
+      )}
+      {modal === "list" && (
+        <Modal title={managed ? "管理清单" : "新建清单"} close={close}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const form = new FormData(e.currentTarget);
+              const name = form.get("name").trim(),
                 color = form.get("color");
-              if (!name) return;
+              if (!name) return setError("请填写清单名称");
+              if (lists.some((l) => l.id !== managed?.id && l.name === name))
+                return setError("此名称已经使用，请更换清单名称。");
               run(async () => {
-                const l = {
-                  id: remote ? new URL(uid() + "/", data.home).href : uid(),
-                  name,
-                  color,
-                  pending: !!remote,
-                };
-                await update({ ...data, lists: [...lists, l] });
-                go(l.id);
+                if (managed) {
+                  await update(editList(data, managed, name, color, !!remote));
+                } else {
+                  const l = {
+                    id: remote ? new URL(uid() + "/", data.home).href : uid(),
+                    name,
+                    color,
+                    pending: !!remote,
+                  };
+                  await update({ ...data, lists: [...lists, l] });
+                  go(l.id);
+                }
                 setModal("");
               });
             }}
           >
-            <input name="name" required autoFocus placeholder="清单名称" />
-            <div className="palette">
-              {colors.map((c, i) => (
+            <label>
+              清单名称
+              <input
+                name="name"
+                required
+                autoFocus
+                placeholder="清单名称"
+                defaultValue={managed?.name}
+              />
+            </label>
+            <div className="palette" role="radiogroup" aria-label="清单颜色">
+              {[
+                ...new Set([...colors, ...(managed ? [managed.color] : [])]),
+              ].map((c) => (
                 <input
                   key={c}
                   name="color"
+                  aria-label={c}
                   type="radio"
                   value={c}
-                  defaultChecked={i === 0}
+                  defaultChecked={c === (managed?.color || colors[0])}
                   style={{ background: c }}
                 />
               ))}
             </div>
+            {managed && (
+              <small>
+                {remote ? "Radicale" : "本地清单"} ·{" "}
+                {tasks.filter((t) => t.list === managed.id).length}{" "}
+                项任务（含已完成）
+              </small>
+            )}
+            {managed?.original && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  run(async () => {
+                    await update(
+                      editList(
+                        data,
+                        managed,
+                        managed.original.name,
+                        managed.original.color,
+                        true,
+                      ),
+                    );
+                    setModal("");
+                  })
+                }
+              >
+                撤销待同步的清单修改
+              </button>
+            )}
             {error && <p className="red">{error}</p>}
             <footer>
+              {managed && (
+                <button
+                  type="button"
+                  className="red"
+                  disabled={busy}
+                  onClick={() => {
+                    setError("");
+                    setModal("removeList");
+                  }}
+                >
+                  <Trash2 />
+                  删除清单
+                </button>
+              )}
               <button type="button" onClick={close}>
                 取消
               </button>
               <button className="primary" disabled={busy}>
-                创建
+                {managed ? "保存" : "创建"}
               </button>
             </footer>
           </form>

@@ -161,6 +161,8 @@ const nodes = (el, name) =>
   );
 const one = (el, name) => nodes(el, name)[0];
 const value = (el, name) => one(el, name)?.textContent || "";
+const xmlText = (name) =>
+  name.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 const propfind =
   "<d:propfind " +
   ns +
@@ -246,9 +248,46 @@ export function client({ url, user, password }) {
       "application/xml",
     );
     if (!one(doc, "multistatus")) throw Error("无效的 CalDAV 响应");
+    if (["MOVE", "DELETE", "PROPPATCH", "MKCALENDAR"].includes(method)) {
+      const statuses = nodes(doc, "status");
+      if (
+        !statuses.length ||
+        statuses.some((n) => !/^HTTP\/\S+ 2\d\d\b/.test(n.textContent.trim()))
+      )
+        throw Error("服务器未完成所有操作，请检查清单权限并同步核对。");
+    }
     return nodes(doc, "response");
   }
   let home;
+  async function inspect(list, depth) {
+    const rows = await send(
+      list.id,
+      "PROPFIND",
+      propfind.replace("<d:prop>", "<d:prop><d:getetag/>"),
+      { Depth: depth },
+    );
+    const self = rows.find(
+      (row) => resolve(value(row, "href"), list.id) === list.id,
+    );
+    if (
+      !self ||
+      !one(one(self, "resourcetype"), "calendar") ||
+      new URL(list.id).pathname === "/" ||
+      list.id === home
+    )
+      throw Error("无法确认日历地址，已取消操作。");
+    const name = value(self, "displayname");
+    const color = value(self, "calendar-color").slice(0, 7);
+    if (
+      (name && name !== list.name) ||
+      (color && color.toLowerCase() !== list.color.toLowerCase())
+    )
+      throw Error("远端清单已改变，请同步核对。");
+    return {
+      etag: value(self, "getetag"),
+      members: rows.filter((r) => r !== self),
+    };
+  }
   async function read() {
     const probe = async (path) =>
       (await send(path, "PROPFIND", propfind, { Depth: "0" }))[0];
@@ -307,6 +346,61 @@ export function client({ url, user, password }) {
   }
   return {
     read,
+    async move(source, destination, etag) {
+      const href = resolve(destination, root);
+      await send(source, "MOVE", "", {
+        Destination: href,
+        Overwrite: "F",
+        "If-Match": etag,
+      });
+      return href;
+    },
+    async modify(list, desired) {
+      const { etag } = await inspect(list, "0");
+      const props =
+        (list.name === desired.name
+          ? ""
+          : "<d:displayname>" + xmlText(desired.name) + "</d:displayname>") +
+        (list.color === desired.color
+          ? ""
+          : "<a:calendar-color>" + desired.color + "FF</a:calendar-color>");
+      if (props)
+        await send(
+          list.id,
+          "PROPPATCH",
+          "<d:propertyupdate " +
+            ns +
+            "><d:set><d:prop>" +
+            props +
+            "</d:prop></d:set></d:propertyupdate>",
+          etag ? { "If-Match": etag } : {},
+        );
+    },
+    async deleteList(list, tasks) {
+      const { etag, members } = await inspect(list, "1");
+      if (!etag || etag.startsWith("W/"))
+        throw Error("无法获得清单的强 ETag，已取消删除。");
+      const known = new Map(
+        tasks.filter((t) => t.list === list.id).map((t) => [t.href, t]),
+      );
+      for (const row of members) {
+        const href = resolve(value(row, "href"), list.id);
+        const task = known.get(href);
+        if (
+          !task ||
+          !task.raw ||
+          /^BEGIN:(VEVENT|VJOURNAL|VFREEBUSY)/im.test(task.raw) ||
+          !task.etag ||
+          task.etag !== value(row, "getetag")
+        )
+          throw Error(
+            "清单含未显示的日程或远端变动，已取消删除。请同步并检查日历。",
+          );
+        known.delete(href);
+      }
+      if (known.size) throw Error("清单内容已变化，请同步后重试。");
+      await send(list.id, "DELETE", "", { "If-Match": etag });
+    },
     async write(t, remove = false) {
       if (t.readonly || (!t.href && remove)) throw Error("任务只读");
       await send(
@@ -318,10 +412,7 @@ export function client({ url, user, password }) {
     },
     async create({ name, color, id }) {
       if (!home) throw Error("请使用用户目录地址连接");
-      const safe = name
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;");
+      const safe = xmlText(name);
       await send(
         id || resolve(crypto.randomUUID() + "/", home),
         "MKCALENDAR",

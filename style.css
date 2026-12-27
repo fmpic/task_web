@@ -747,3 +747,38 @@ footer .red {
 .first-actions button:not(.primary) {
   border: 1px solid var(--line);
 }
+.list-link {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.list-link .nav {
+  flex: 1;
+  min-width: 0;
+  padding-right: 7px;
+}
+.manage {
+  width: 30px;
+  height: 34px;
+  color: #87878b;
+  flex: none;
+}
+.danger,
+.danger:hover {
+  background: #c43e32;
+  color: white;
+}
+.modal footer {
+  flex-wrap: wrap;
+}
+.modal footer button {
+  white-space: nowrap;
+}
+@media (max-width: 460px) {
+  .modal footer button {
+    padding: 8px 10px;
+  }
+  .palette {
+    flex-wrap: wrap;
+  }
+}

@@ -116,3 +116,80 @@ test("discovery, REPORT, ETag, create, delete, conflict and foreign origin", asy
   foreign = true;
   await assert.rejects(api.read(), /跨域/);
 });
+
+test("list management: verify all members, guard DELETE, escape metadata and validate status", async () => {
+  const calls = [];
+  let extra = "",
+    denied = false;
+  const list = {
+    id: "https://dav.example/u/work/",
+    name: "work",
+    color: "#ffeeaa",
+  };
+  const tasks = [
+    {
+      list: list.id,
+      href: list.id + "a.ics",
+      etag: '"1"',
+      raw: serialize(task),
+    },
+  ];
+  const member = (name) =>
+    "<d:response><d:href>/u/work/" +
+    name +
+    '</d:href><d:propstat><d:prop><d:getetag>"1"</d:getetag></d:prop></d:propstat></d:response>';
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url, ...options });
+    if (["MOVE", "DELETE"].includes(options.method))
+      return new Response(null, { status: 204 });
+    const content =
+      options.method === "PROPFIND"
+        ? '<d:response><d:href>/u/work/</d:href><d:propstat><d:prop><d:displayname>work</d:displayname><d:getetag>"collection"</d:getetag><d:resourcetype><c:calendar/></d:resourcetype></d:prop></d:propstat></d:response>' +
+          member("a.ics") +
+          extra
+        : "<d:response><d:propstat><d:status>HTTP/1.1 " +
+          (denied ? "403 Forbidden" : "200 OK") +
+          "</d:status></d:propstat></d:response>";
+    return new Response(
+      '<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">' +
+        content +
+        "</d:multistatus>",
+      { status: 207 },
+    );
+  };
+  const api = client({
+    url: "https://dav.example/u/",
+    user: "u",
+    password: "test",
+  });
+  await api.modify(list, { name: "a&b", color: "#aaaaaa" });
+  assert.equal(calls.at(-1).method, "PROPPATCH");
+  assert.match(calls.at(-1).body, /a&amp;b/);
+  assert.match(calls.at(-1).body, /#aaaaaaFF/);
+  denied = true;
+  await assert.rejects(
+    api.modify(list, { name: "new", color: list.color }),
+    /未完成/,
+  );
+  extra = member("hidden-event.ics");
+  await assert.rejects(api.deleteList(list, tasks), /日程/);
+  extra = "";
+  await assert.rejects(
+    api.deleteList(list, [{ ...tasks[0], etag: '"older"' }]),
+    /远端变动/,
+  );
+  assert.ok(!calls.some((c) => c.method === "DELETE"));
+  await api.deleteList(list, tasks);
+  assert.equal(calls.at(-1).method, "DELETE");
+  assert.equal(calls.at(-1).url, list.id);
+  assert.equal(calls.at(-1).headers["If-Match"], '"collection"');
+  const dest = "https://dav.example/u/other/a.ics";
+  await api.move(tasks[0].href, dest, '"1"');
+  assert.equal(calls.at(-1).method, "MOVE");
+  assert.equal(calls.at(-1).headers.Destination, dest);
+  assert.equal(calls.at(-1).headers.Overwrite, "F");
+  await assert.rejects(
+    api.move(tasks[0].href, "https://other.example/a", '"1"'),
+    /跨域/,
+  );
+});

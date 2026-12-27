@@ -24,9 +24,16 @@ npm run dev
 ```ini
 [headers]
 Access-Control-Allow-Origin = https://tasks.example.com
-Access-Control-Allow-Methods = OPTIONS, PROPFIND, REPORT, PUT, DELETE, MKCALENDAR
-Access-Control-Allow-Headers = Authorization, Content-Type, Depth, If-Match, If-None-Match, Cache-Control, Pragma
+Access-Control-Allow-Methods = OPTIONS, PROPFIND, PROPPATCH, REPORT, PUT, DELETE, MKCALENDAR, MOVE
+Access-Control-Allow-Headers = Authorization, Content-Type, Depth, If-Match, If-None-Match, Cache-Control, Pragma, Destination, Overwrite
 Access-Control-Max-Age = 600
+```
+
+若由 Nginx 管理 CORS，在原有 Radicale 代理位置替换以下两行。保留原有允许来源和 OPTIONS 预检处理。请确保中间代理允许 PROPPATCH、MOVE，并向 Radicale 传递 Destination、Overwrite 和外部 Host。
+
+```nginx
+add_header Access-Control-Allow-Methods "GET, HEAD, OPTIONS, PROPFIND, PROPPATCH, REPORT, PUT, DELETE, MKCALENDAR, MOVE" always;
+add_header Access-Control-Allow-Headers "Authorization, Content-Type, Depth, If-Match, If-None-Match, Cache-Control, Pragma, Destination, Overwrite" always;
 ```
 
 浏览器会先发送不带账号密码的 OPTIONS 预检。确保代理和认证层允许预检通过，实际 CalDAV 请求仍需认证。错误响应也应带上允许来源的响应头，以便网页识别 401 和 412。可用以下命令检查预检结果是否为 2xx 并包含上述允许来源、方法和请求头。
@@ -44,15 +51,22 @@ curl -i -X OPTIONS 'https://dav.example.com/alice/' \
 
 1. 在侧栏点击「连接 CalDAV」，填入最终的 HTTPS 服务地址、用户名和密码。使用 HTTP Basic 认证，不发送浏览器 Cookie，不跟随重定向。指定单日历 URL 时只显示该清单，指定用户目录时可新建清单。
 2. 首次连接需要联网。登录后缓存账号的清单、任务原文和版本信息。独立的本地清单不会上传。首次使用会读取同一来源下旧版的本地清单。
-3. 每次改动先将界面数据和待同步队列一起写入 IndexedDB。没有 IndexedDB 接口时使用 localStorage。页面打开、已登录且网络可用时，自动上传改动并定期拉取。编辑窗口打开时暂停定时同步。网络恢复后会重试，也可以点击右上角的同步按钮。
+3. 任务编辑和清单名称、颜色修改先将界面数据和待同步队列一起写入 IndexedDB。没有 IndexedDB 接口时使用 localStorage。页面打开、已登录且网络可用时，自动上传改动并定期拉取。编辑窗口打开时暂停定时同步。网络恢复后会重试，也可以点击右上角的同步按钮。
 4. 刷新后直接显示缓存，仍可离线增删改。点击密码提示重新登录，继续同步。关闭页面后不会在后台上传。应用一次缓存一个账号，在共享设备上使用后可在账号面板清除缓存。清除前先确认没有待同步改动。缓存未加密，清除浏览器站点数据也会清除未上传任务。
 5. 远端修改使用 ETag 检测。出现冲突时点击提示，对照版本后选择「使用远端」或「保留本地」。服务器删除整个清单或任务只读时仅可选远端，请先复制需要保留的内容。建议在一个标签页中编辑。
+
+## 清单管理
+
+- 侧栏「我的清单」旁的加号用于创建清单。每个清单右侧的「⋯」可修改名称、颜色或删除。修改会在本机保存，联网登录后同步到 Radicale。如果另一台设备也修改了名称或颜色，可先撤销本机待同步修改，再同步。
+- 删除清单会删除其中所有父任务、子任务和已完成任务。删除已同步的远端清单需要在线登录并先同步此清单。确认后会核对集合成员和版本，发现未显示的日程、内容变化或无法确认版本时会停止。通过单日历地址登录时，删除该清单后会返回本地模式。
+- 在「任务详情」点「移动到其他清单」，选择目标后确认。移动保留原有父子关系，从任意子任务发起时也会移动整组任务，包括根任务、同级任务和所有后代。
+- 本地移动可离线完成。Radicale 移动需要联网登录，且来源与目标清单均已同步。每项任务各发一次 MOVE。中途失败会尝试逆序移回已成功的任务。网络中断时服务器状态可能不确定，请先同步并检查两个清单再重试。
 
 ## 使用
 
 - 按 `/` 搜索，按 `n` 聚焦快速添加，输入名称后按回车。点日历图标设置清单、日期、优先级、重复和标签。
 - 点击任务名称编辑，保存父任务后可在详情中添加子任务。点击子任务计数展开。父子关系使用同一清单中的 UID 和 RELATED-TO 保存。完成父任务不会自动完成子任务。
-- 点击旗帜循环切换优先级。标签对应 CATEGORIES。已存在的任务暂不支持跨清单移动。
+- 点击旗帜循环切换优先级。标签对应 CATEGORIES。
 - 新建任务按全天日期处理。可设置每天、每周、每月或每年重复。勾选时按原截止日推进一期，跳过不存在的日期，例如 1 月 31 日的下一次月度任务为 3 月 31 日。保持同一 UID，不单独记录每期历史，也不重置子任务。
 - 支持 VTODO，不显示 VEVENT 日程。复杂重复、带例外实例及部分特殊时间规则仅供查看。带具体时间的普通任务按原始日期显示，不做时区换算。暂不提供系统提醒。
 
