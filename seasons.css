@@ -1,0 +1,135 @@
+[data-season="spring"] {
+  --landscape: url("./spring.svg");
+  --accent: #d75c83;
+  --bright: #fa91ae;
+  --active: #a7335a;
+  --tint: #ffe6ee;
+  --panel-bg: #fdf8fa;
+  --sky: #fff0f4;
+  --ink: #592138;
+  --caption: #86465e;
+  --track: #f5cfda;
+}
+[data-season="summer"] {
+  --landscape: url("./summer.svg");
+  --accent: #069990;
+  --bright: #38cbbf;
+  --active: #006c68;
+  --tint: #d9f6f1;
+  --panel-bg: #f5fbfa;
+  --sky: #e5fbf8;
+  --ink: #10464b;
+  --caption: #296466;
+  --track: #bfe8e3;
+}
+[data-season="autumn"] {
+  --landscape: url("./hills.svg");
+  --accent: #ed632f;
+  --bright: #ff884d;
+  --active: #b24317;
+  --tint: #ffece0;
+  --panel-bg: #faf9f7;
+  --sky: #fff4e7;
+  --ink: #522f20;
+  --caption: #845138;
+  --track: #f4dcca;
+}
+[data-season="winter"] {
+  --landscape: url("./winter.svg");
+  --accent: #507fc9;
+  --bright: #84b1f5;
+  --active: #315fa9;
+  --tint: #e1ecff;
+  --panel-bg: #f6f8fd;
+  --sky: #edf4ff;
+  --ink: #20395f;
+  --caption: #405d86;
+  --track: #cbdcf4;
+}
+.season-trigger {
+  gap: 10px;
+  padding: 10px;
+  margin-top: 8px;
+  color: var(--active);
+  justify-content: flex-start;
+}
+.season-trigger small {
+  margin-left: auto;
+  font-size: 12px;
+}
+.season-trigger svg:last-child {
+  width: 14px;
+}
+.theme-auto,
+.season-card {
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 12px;
+  text-align: left;
+  justify-content: flex-start;
+}
+.theme-auto {
+  width: 100%;
+  padding: 12px;
+  gap: 11px;
+}
+.theme-auto svg,
+.season-card svg {
+  color: var(--active);
+}
+.theme-auto svg:last-child {
+  margin-left: auto;
+}
+.theme-auto small {
+  display: block;
+}
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+.season-card {
+  flex-direction: column;
+  align-items: stretch;
+  overflow: hidden;
+  gap: 0;
+}
+.season-preview {
+  height: 65px;
+  background: var(--sky) var(--landscape) right center/190% 100% no-repeat;
+}
+.season-label {
+  display: flex;
+  align-items: center;
+  padding: 10px;
+  gap: 6px;
+  color: var(--ink);
+  flex-wrap: wrap;
+}
+.season-label small {
+  margin-left: auto;
+  color: var(--caption);
+}
+.theme-auto[aria-pressed="true"],
+.season-card[aria-pressed="true"] {
+  background: var(--sky);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.theme-auto:hover,
+.season-card:hover {
+  border-color: var(--accent);
+  background: var(--sky);
+}
+@media (max-width: 420px) {
+  .season-label small {
+    width: 100%;
+  }
+  .theme-grid {
+    gap: 9px;
+  }
+  .season-preview {
+    height: 52px;
+  }
+}

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 144" preserveAspectRatio="none">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#ffdce6"/><stop offset=".7" stop-color="#fff7de"/></linearGradient>
+ <linearGradient id="fade"><stop offset=".23" stop-color="#fff0f4"/><stop offset=".62" stop-color="#fff0f4" stop-opacity="0"/></linearGradient>
+ <g id="tree">
+  <path fill="#995666" d="M-5 0L-2-36-22-60-2-44 2-75 4-42 26-63 5-32 6 0Z"/>
+  <path fill="#df7693" d="M-25-40Q-54-32-48-50Q-61-64-36-71Q-40-87-19-89Q-14-106 7-96Q35-100 35-81Q61-80 54-61Q69-43 42-41Q30-27 17-40Q5-28-7-39Q-19-31-25-40"/>
+  <path fill="#ffacc0" d="M-46-49Q-64-48-56-65Q-65-72-40-81Q-46-92-26-95Q-20-114 3-104Q15-112 27-98Q41-99 43-84Q64-81 52-66Q61-50 38-51Q20-42 12-53Q-9-39-22-53Q-39-42-46-49"/>
+  <path fill="#ffd5db" d="M-52-70Q-64-79-43-85Q-46-97-27-98Q-18-115 2-105Q20-115 28-97Q46-101 41-83Q33-89 22-78Q14-86 2-76Q-15-90-22-72Q-36-81-52-70"/>
+  <path fill="#fff5e8" d="M-28-91l4-3 2 4-4 3zM18-70l6-1-4 4zM-9-61l4-1-2 4zM9-95l6-3-3 6z"/>
+ </g>
+ <g id="flowers" fill="#fff6cc"><circle r="2"/><circle cx="12" cy="4" r="1.4"/><circle cx="22" cy="-3" r="2"/><circle cx="28" cy="2" r="1"/></g>
+</defs>
+<path fill="url(#sky)" d="M0 0h960v144H0z"/>
+<circle cx="675" cy="57" r="36" fill="#fffbe7"/>
+<path fill="#fff8ef" d="M420 44h143l-26-5q-12-16-32-5q-26-21-45 3zM704 34h115l-26-4q-10-18-32-6q-17-1-20 6z"/>
+<path fill="#e7bdc6" d="M260 104L492 59 532 69 569 56 668 87 778 45 867 74 960 28V144H260Z"/>
+<path fill="#b7d0b1" d="M230 98Q446 53 558 82T781 78T960 66V144H230"/>
+<path fill="#8eb58a" d="M234 120Q443 62 619 98T960 58V144H234"/>
+<path fill="#d8df99" d="M275 123Q492 75 664 106T960 82V144H275"/>
+<path fill="#fff4dd" d="M590 144Q771 119 632 110Q575 104 642 102Q591 106 659 109Q821 122 671 144"/>
+<use href="#tree" transform="translate(509 102) scale(.38)"/>
+<use href="#tree" transform="translate(541 107) scale(.28)"/>
+<use href="#tree" transform="translate(786 112) scale(.54)"/>
+<use href="#tree" transform="translate(832 109) scale(.78)"/>
+<path fill="#76a97f" d="M310 144Q410 83 593 144M652 144Q770 97 960 96V144Z"/>
+<use href="#tree" transform="translate(909 118) scale(1.14)"/>
+<path fill="#508c71" d="M758 144Q910 125 960 100V144"/>
+<use href="#flowers" x="474" y="129"/><use href="#flowers" x="745" y="131"/><use href="#flowers" x="837" y="119"/><use href="#flowers" x="918" y="132"/>
+<path fill="#ef8da8" d="M753 49q9 0 8 5q-6 1-8-5M711 64q9 0 8-5q-6-1-8 5M815 20q5 0 6 6q-6 0-6-6M782 84q-4 7-9 3q3-4 9-3M743 96q4 0 7 5q-7 0-7-5"/>
+<path fill="url(#fade)" d="M0 0h960v144H0z"/>
+</svg>

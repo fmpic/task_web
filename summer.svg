@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 144" preserveAspectRatio="none">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#86dce8"/><stop offset="1" stop-color="#e3fbeb"/></linearGradient>
+ <linearGradient id="sea" x2="0" y2="1"><stop stop-color="#70d9d1"/><stop offset="1" stop-color="#229fba"/></linearGradient>
+ <linearGradient id="fade"><stop offset=".23" stop-color="#e5fbf8"/><stop offset=".64" stop-color="#e5fbf8" stop-opacity="0"/></linearGradient>
+ <path id="gull" d="M0 0q8-2 12 4q3-6 12-5q-9 1-12 10Q9 1 0 0"/>
+ <g id="boat"><path fill="#22667e" d="M-24 0H21L14 6H-17Z"/><path fill="#fffbe7" d="M-2-43V-3H-22ZM1-33L18-3H1Z"/><path fill="#ff8457" d="M-2-45l-11 3 11 2z"/></g>
+</defs>
+<path fill="url(#sky)" d="M0 0h960v144H0z"/>
+<circle cx="692" cy="47" r="32" fill="#fff1b3"/>
+<path fill="#fffef2" d="M416 58Q429 50 451 51Q452 35 478 37Q500 0 534 37Q565 23 571 46Q595 44 598 53L648 58ZM697 68Q717 62 745 62Q750 47 766 52Q782 25 805 48Q828 46 830 60L876 68Z"/>
+<path fill="#70c2c0" d="M296 88L452 58 524 77 540 74 623 91H745L882 61 960 72V114H296Z"/>
+<path fill="#41a7a0" d="M330 98Q440 61 520 83L559 91 590 94H722L812 78 862 84 960 60V112H330Z"/>
+<path fill="url(#sea)" d="M0 92H960V144H0z"/>
+<path fill="#f1ffef" opacity=".8" d="M605 96h121l-67 2zM672 101h68l-53 2zM633 110l88-2-16 3zM667 117h61l-53 3zM568 126h88l-59 2zM718 137h92l-73 3zM759 112l66-2-43 4zM464 107h96l-66 3zM523 137l87-3-47 4z"/>
+<use href="#boat" transform="translate(633 116) scale(1.07)"/>
+<use href="#boat" transform="translate(760 102) scale(.48)"/>
+<g fill="#23778e"><use href="#gull" x="594" y="26"/><use href="#gull" transform="translate(625 18) scale(.65)"/><use href="#gull" transform="translate(735 35) scale(.7)"/></g>
+<path fill="#237e80" d="M960 70L929 64 877 78 830 81 797 97 858 99 881 116 852 121 828 144H960Z"/>
+<path fill="#76bf70" d="M804 93L832 75 901 70 960 51V90L900 82 865 86Z"/>
+<path fill="#fff9ed" d="M853 77L859 36H872L878 77Z"/>
+<path fill="#f16b46" d="M856 58L857 49H874L875 58ZM853 30L865 19 878 30Z"/>
+<path fill="#22596a" d="M857 30h17v9h-17zM854 38h23v3h-23zM862 78v-10h6v10z"/>
+<path fill="#ffec94" d="M861 31h9v6h-9z"/>
+<path fill="#156069" d="M960 87L936 83 910 101 888 106 892 120 869 128 852 144H960Z"/>
+<path fill="url(#fade)" d="M0 0h960v144H0z"/>
+</svg>

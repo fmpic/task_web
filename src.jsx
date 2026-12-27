@@ -29,12 +29,21 @@ import {
   Menu,
   CornerDownLeft,
   Settings2,
+  Flower2,
+  Sun,
+  Leaf,
+  Snowflake,
+  CalendarSync,
   CloudCheck,
   Inbox,
 } from "lucide-react";
 import { today, shift, toggle, colors, repeats } from "./tasks";
 import { client } from "./dav";
 import "./style.css";
+import "./seasons.css";
+import favicon from "./favicon.svg?raw";
+import { seasons, seasonFor, themeKey, preference } from "./seasons.js";
+
 import {
   editList,
   withoutList,
@@ -47,6 +56,12 @@ import { workspace } from "./cache.js";
 import { canRemember, createAccount, restoreClient } from "./login.js";
 import { sync, change, count, settle, same as equal } from "./sync.js";
 
+const seasonIcons = {
+  spring: Flower2,
+  summer: Sun,
+  autumn: Leaf,
+  winter: Snowflake,
+};
 const views = [
   ["全部任务", Layers],
   ["今天", CalendarDays],
@@ -112,6 +127,35 @@ function App({ initial, restored, restoreError }) {
   const [quick, setQuick] = useState(""),
     [side, setSide] = useState(() => window.innerWidth > 760),
     [day, setDay] = useState(today);
+  const [theme, setTheme] = useState(preference);
+  const currentSeason = seasonFor(day);
+  const season = theme === "auto" ? currentSeason : theme;
+  const SeasonIcon = seasonIcons[season];
+  useEffect(() => {
+    const icon = document.querySelector('link[rel="icon"]');
+    if (!icon) return;
+    const palette = getComputedStyle(document.querySelector(".app"));
+    const svg = favicon
+      .replace("#ff884d", palette.getPropertyValue("--bright").trim())
+      .replace("#ed632f", palette.getPropertyValue("--accent").trim());
+    icon.href = "data:image/svg+xml," + encodeURIComponent(svg);
+  }, [season]);
+  function chooseTheme(value) {
+    setTheme(value);
+    try {
+      localStorage.setItem(themeKey, value);
+      close();
+    } catch {
+      setError("主题已切换，浏览器无法保存偏好。");
+    }
+  }
+  useEffect(() => {
+    const refreshTheme = (e) => {
+      if (!e.key || e.key === themeKey) setTheme(preference());
+    };
+    window.addEventListener("storage", refreshTheme);
+    return () => window.removeEventListener("storage", refreshTheme);
+  }, []);
   const search = useRef(),
     input = useRef();
   const tags = [...new Set(tasks.flatMap((t) => t.tags))];
@@ -168,7 +212,10 @@ function App({ initial, restored, restoreError }) {
       setRetry(true);
     };
     const resume = () => {
-      if (!document.hidden) setRetry(true);
+      if (!document.hidden) {
+        setRetry(true);
+        setDay(today());
+      }
     };
     document.addEventListener("visibilitychange", resume);
     window.addEventListener("online", status);
@@ -197,13 +244,18 @@ function App({ initial, restored, restoreError }) {
         input.current?.focus();
       }
     };
-    const update = setInterval(() => setDay(today()), 30000);
     window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+  useEffect(() => {
+    const refreshDay = () => setDay(today());
+    const update = setInterval(refreshDay, 30000);
+    window.addEventListener("pageshow", refreshDay);
     return () => {
       clearInterval(update);
-      window.removeEventListener("keydown", key);
+      window.removeEventListener("pageshow", refreshDay);
     };
-  });
+  }, []);
   async function signOut() {
     if (remote?.login)
       await store({ account: { user: remote.user, url: remote.url } });
@@ -457,7 +509,11 @@ function App({ initial, restored, restoreError }) {
             {t.due && (
               <span
                 className={
-                  t.due < day && !t.done ? "red" : t.due === day ? "orange" : ""
+                  t.due < day && !t.done
+                    ? "red"
+                    : t.due === day
+                      ? "accent-text"
+                      : ""
                 }
               >
                 <Calendar />
@@ -532,7 +588,11 @@ function App({ initial, restored, restoreError }) {
     );
   }
   return (
-    <div className={"app " + (side ? "show" : "")} onClick={() => setMenu("")}>
+    <div
+      data-season={season}
+      className={"app " + (side ? "show" : "")}
+      onClick={() => setMenu("")}
+    >
       {side && <div className="scrim" onClick={() => setSide(false)} />}
       <aside>
         <div className="brand">
@@ -601,6 +661,20 @@ function App({ initial, restored, restoreError }) {
           {!!tags.length && <h4>标签</h4>}
           {tags.map((x) => nav("#" + x, x, Hash, "#96999e"))}
         </nav>
+        <button
+          className="season-trigger"
+          title="四季主题"
+          disabled={busy}
+          onClick={() => {
+            setError("");
+            setModal("theme");
+          }}
+        >
+          <SeasonIcon />
+          {seasons[season].name}
+          <small>{theme === "auto" ? "自动" : "固定"}</small>
+          <ChevronRight />
+        </button>
         <button
           className="account"
           onClick={() => {
@@ -806,6 +880,41 @@ function App({ initial, restored, restoreError }) {
           )}
         </div>
       </main>
+      {modal === "theme" && (
+        <Modal title="四季主题" close={close}>
+          <button
+            className="theme-auto"
+            aria-pressed={theme === "auto"}
+            onClick={() => chooseTheme("auto")}
+          >
+            <CalendarSync />
+            <span>
+              跟随季节
+              <small>按本地日期切换，当前为{seasons[currentSeason].name}</small>
+            </span>
+            {theme === "auto" && <Check />}
+          </button>
+          <div className="theme-grid">
+            {Object.entries(seasons).map(([id, info]) => (
+              <button
+                className="season-card"
+                key={id}
+                data-season={id}
+                aria-pressed={theme === id}
+                onClick={() => chooseTheme(id)}
+              >
+                <span className="season-preview" />
+                <span className="season-label">
+                  {info.name}
+                  {theme === id && <Check />}
+                  <small>{info.months}</small>
+                </span>
+              </button>
+            ))}
+          </div>
+          {error && <p className="red">{error}</p>}
+        </Modal>
+      )}
       {modal === "task" && (
         <Modal
           title={
@@ -917,7 +1026,7 @@ function App({ initial, restored, restoreError }) {
               {existing && (
                 <button
                   type="button"
-                  className="orange"
+                  className="accent-text"
                   onClick={() => {
                     if (
                       JSON.stringify(tasks.find((t) => equal(t, edit))) !==
