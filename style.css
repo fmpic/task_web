@@ -782,3 +782,17 @@ footer .red {
     flex-wrap: wrap;
   }
 }
+.modal label.remember {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #38383b;
+  cursor: pointer;
+}
+.modal .remember input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}

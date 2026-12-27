@@ -44,6 +44,7 @@ import {
   requireSynced,
 } from "./lists.js";
 import { workspace } from "./cache.js";
+import { canRemember, createAccount, restoreClient } from "./login.js";
 import { sync, change, count, settle, same as equal } from "./sync.js";
 
 const views = [
@@ -83,19 +84,19 @@ function Modal({ title, close, children }) {
     </div>
   );
 }
-function App({ initial }) {
+function App({ initial, restored, restoreError }) {
   const [state, setState] = useState(initial);
   const remote = state.account;
   const data = state.cache || state.local;
   const { tasks, lists } = data;
-  const [api, setApi] = useState(null);
+  const [api, setApi] = useState(restored);
   const pending = count(data);
   const conflict = data.pending?.find((x) => x.conflict);
   const [online, setOnline] = useState(navigator.onLine !== false);
   const running = useRef(false);
   const [retry, setRetry] = useState(true),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
+    [error, setError] = useState(restoreError);
   const [view, setView] = useState(0),
     [query, setQuery] = useState(""),
     [sort, setSort] = useState("截止日期"),
@@ -166,9 +167,14 @@ function App({ initial }) {
       setOnline(navigator.onLine);
       setRetry(true);
     };
+    const resume = () => {
+      if (!document.hidden) setRetry(true);
+    };
+    document.addEventListener("visibilitychange", resume);
     window.addEventListener("online", status);
     window.addEventListener("offline", status);
     return () => {
+      document.removeEventListener("visibilitychange", resume);
       window.removeEventListener("online", status);
       window.removeEventListener("offline", status);
     };
@@ -198,6 +204,11 @@ function App({ initial }) {
       window.removeEventListener("keydown", key);
     };
   });
+  async function signOut() {
+    if (remote?.login)
+      await store({ account: { user: remote.user, url: remote.url } });
+    setApi(null);
+  }
   async function run(action) {
     if (running.current) return;
     running.current = true;
@@ -206,7 +217,15 @@ function App({ initial }) {
     try {
       await action();
     } catch (e) {
-      if (e.status === 401) setApi(null);
+      if (e.status === 401 && api) {
+        setApi(null);
+        try {
+          await signOut();
+        } catch (err) {
+          setError(err.message);
+          return;
+        }
+      }
       setError(e.message);
     } finally {
       running.current = false;
@@ -229,9 +248,8 @@ function App({ initial }) {
     const timer = setTimeout(
       () => {
         if (!document.hidden || pending) refresh();
-        else setRetry((r) => !r);
       },
-      pending && retry ? 500 : 60000,
+      retry ? 500 : 60000,
     );
     return () => clearTimeout(timer);
   }, [api, online, busy, modal, conflict, data, retry]);
@@ -1195,11 +1213,15 @@ function App({ initial }) {
                 );
                 run(async () => {
                   const next = client(credentials);
+                  const account = await createAccount(
+                    credentials,
+                    credentials.remember === "yes",
+                  );
                   const cache = remote
                     ? await sync(next, data)
                     : await next.read();
                   await store({
-                    account: { user: credentials.user, url: credentials.url },
+                    account,
                     cache,
                   });
                   setApi(next);
@@ -1249,8 +1271,20 @@ function App({ initial }) {
                   autoFocus={!!remote}
                 />
               </label>
+              <label className="remember">
+                <input
+                  type="checkbox"
+                  name="remember"
+                  value="yes"
+                  defaultChecked={canRemember()}
+                  disabled={!canRemember()}
+                />
+                在此浏览器记住登录
+              </label>
               <small>
-                密码只留在当前页面。请使用 HTTPS，跨域连接需允许 CORS。
+                {canRemember()
+                  ? "勾选后将在此浏览器保存加密凭据，重新打开时自动同步。共用设备请取消勾选。"
+                  : "当前环境不支持保存登录，本次登录仅在此页面有效。"}
               </small>
               <footer>
                 <button type="button" onClick={close}>
@@ -1262,29 +1296,39 @@ function App({ initial }) {
               </footer>
             </form>
           ) : (
-            <footer>
-              <button
-                disabled={busy}
-                onClick={() => {
-                  setApi(null);
-                  setModal("");
-                }}
-              >
-                暂停同步
-              </button>
-              {!conflict && (
+            <>
+              <p>
+                {remote.login
+                  ? "已记住登录，重新打开时自动同步。"
+                  : "本次登录仅在当前页面有效。"}
+                退出登录后仍保留任务和待同步改动。
+              </p>
+              <footer>
                 <button
-                  className="primary"
                   disabled={busy}
-                  onClick={() => {
-                    setModal("");
-                    refresh();
-                  }}
+                  onClick={() =>
+                    run(async () => {
+                      await signOut();
+                      setModal("");
+                    })
+                  }
                 >
-                  立即同步
+                  {remote.login ? "退出并忘记登录" : "退出登录"}
                 </button>
-              )}
-            </footer>
+                {!conflict && (
+                  <button
+                    className="primary"
+                    disabled={busy}
+                    onClick={() => {
+                      setModal("");
+                      refresh();
+                    }}
+                  >
+                    立即同步
+                  </button>
+                )}
+              </footer>
+            </>
           )}
           {error && <p className="red">{error}</p>}
           {remote && (
@@ -1332,7 +1376,19 @@ function describe(t) {
 }
 const root = createRoot(document.getElementById("root"));
 workspace()
-  .then((initial) => root.render(<App initial={initial} />))
+  .then(async (initial) => {
+    let restored = null,
+      restoreError = "";
+    try {
+      restored = await restoreClient(initial.account, client);
+    } catch {
+      restoreError =
+        "无法恢复已保存的登录，请重新输入密码。任务和待同步改动已保留。";
+    }
+    root.render(
+      <App initial={initial} restored={restored} restoreError={restoreError} />,
+    );
+  })
   .catch((e) =>
     root.render(
       <p role="alert">无法打开本地缓存，请检查浏览器存储权限。{e.message}</p>,

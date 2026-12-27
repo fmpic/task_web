@@ -23,6 +23,7 @@ export async function workspace(next) {
     return next || current || initial();
   };
   if (!globalThis.indexedDB) {
+    if (next?.account?.login) throw Error("无法在当前浏览器保存登录。");
     const result = check(JSON.parse(localStorage.getItem(key) || "null"));
     if (next) localStorage.setItem(key, JSON.stringify(result));
     return result;
