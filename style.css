@@ -799,3 +799,77 @@ footer .red {
   padding: 0;
   accent-color: var(--accent);
 }
+.quick .attributes {
+  color: var(--active);
+  background: var(--tint);
+  padding: 6px 10px;
+  font-size: 13px;
+  white-space: nowrap;
+  gap: 6px;
+}
+.quick .attributes svg,
+.tag-options svg {
+  width: 15px;
+  height: 15px;
+}
+.tag-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 78px;
+  overflow: auto;
+}
+.tag-options button {
+  font-size: 13px;
+  gap: 3px;
+  color: #65646a;
+  padding: 5px 8px;
+  background: var(--panel-bg);
+  overflow-wrap: anywhere;
+}
+.tag-options button[aria-pressed="true"] {
+  background: var(--tint);
+  color: var(--active);
+}
+.draft-children {
+  display: grid;
+  gap: 8px;
+}
+.draft-children > div {
+  display: flex;
+  gap: 6px;
+}
+.draft-children > div button {
+  padding: 5px;
+  color: #777;
+}
+.draft-children > button {
+  justify-self: start;
+  padding: 5px;
+}
+.task-editor .grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.task-editor footer {
+  position: sticky;
+  bottom: -1px;
+  z-index: 1;
+  background: white;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  margin-top: 0;
+}
+.task-editor input,
+.task-editor select,
+.task-editor textarea {
+  scroll-margin-block: 65px;
+}
+@media (max-width: 420px) {
+  .task-editor .grid {
+    gap: 10px;
+  }
+  .task-editor .grid input,
+  .task-editor .grid select {
+    padding: 8px 5px;
+  }
+}

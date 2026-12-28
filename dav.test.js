@@ -193,3 +193,35 @@ test("list management: verify all members, guard DELETE, escape metadata and val
     /跨域/,
   );
 });
+
+test("timed task starts, deadlines and recurring span round-trip through VTODO", () => {
+  const timed = {
+    ...task,
+    start: "2027-01-29",
+    startTime: "08:30",
+    due: "2027-01-31",
+    dueTime: "17:45",
+  };
+  const raw = serialize(timed);
+  assert.match(raw, /DTSTART:20270129T083000/);
+  assert.match(raw, /DUE:20270131T174500/);
+  const parsed = parse(raw);
+  assert.equal(parsed.readonly, false);
+  for (const k of ["start", "startTime", "due", "dueTime"])
+    assert.equal(parsed[k], timed[k]);
+  const next = parse(serialize(toggle(parsed)));
+  assert.equal(next.start, "2027-03-29");
+  assert.equal(next.due, "2027-03-31");
+  assert.equal(next.dueTime, "17:45");
+  assert.equal(next.startTime, "08:30");
+  const simple = { ...task, dueTime: "16:00" };
+  assert.equal(parse(serialize(simple)).dueTime, "16:00");
+  const zoned = serialize({ ...simple, repeat: "" }).replace(
+    "DUE:20240131T160000",
+    "DUE;TZID=Asia/Shanghai:20240131T160015",
+  );
+  assert.match(
+    serialize({ ...parse(zoned), title: "other" }),
+    /DUE;TZID=Asia\/Shanghai:20240131T160015/,
+  );
+});

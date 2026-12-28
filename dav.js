@@ -38,7 +38,13 @@ export function parse(raw) {
     .replace(/;INTERVAL=1$/, "");
   const repeat = Object.keys(repeats).find((x) => rule === "FREQ=" + x) || "";
   const date = get("DUE");
-  const due = date.slice(0, 8).replace(/^(\d{4})(\d\d)(\d\d)$/, "$1-$2-$3");
+  const start = get("DTSTART");
+  const dayOf = (value) =>
+    value.slice(0, 8).replace(/^(\d{4})(\d\d)(\d\d)$/, "$1-$2-$3");
+  const timeOf = (value) =>
+    value.includes("T") ? value.slice(9, 11) + ":" + value.slice(11, 13) : "";
+  const due = dayOf(date);
+  const automaticStart = repeat && date === start;
   const parent = fields.find((x) =>
     /^RELATED-TO(?:;RELTYPE=PARENT)?:/i.test(x),
   );
@@ -52,9 +58,9 @@ export function parse(raw) {
     (rule &&
       (!repeat ||
         !due ||
-        date.length !== 8 ||
+        !/^\d{8}(T\d{6})?$/.test(date) ||
         !Number.isFinite(Date.parse(due + "T12:00:00")) ||
-        (get("DTSTART") && get("DTSTART") !== date)))
+        (start && (start.length !== date.length || start > date))))
   );
   return {
     id: unesc(get("UID")),
@@ -73,6 +79,9 @@ export function parse(raw) {
         ),
       ),
     due,
+    dueTime: timeOf(date),
+    start: automaticStart ? "" : dayOf(start),
+    startTime: automaticStart ? "" : timeOf(start),
     repeat,
     readonly,
     raw,
@@ -120,29 +129,38 @@ export function serialize(t) {
   if (old.priority !== t.priority) set("PRIORITY", t.priority);
   if (JSON.stringify(t.tags) !== JSON.stringify(old.tags))
     set("CATEGORIES", t.tags.map(esc).join(","));
-  const day = t.due.replaceAll("-", "");
-  if (old.due !== t.due) {
-    const line = fields.find((l) => key(l) === "DUE");
-    if (day && line)
+  // Preserve seconds and any original zone parameters on untouched timestamps.
+  function setDate(name, day, time, oldDay, oldTime) {
+    if (day === oldDay && time === oldTime) return;
+    if (!day) return set(name, "");
+    const compact = day.replaceAll("-", "");
+    if (!time) return set(name, compact, ";VALUE=DATE");
+    const line = fields.find((l) => key(l) === name);
+    const clock = time.replace(":", "");
+    if (line && oldTime) {
       fields[fields.indexOf(line)] = line.replace(
-        /:\d{8}(T\d{6}Z?)?$/,
-        ":" + day + "$1",
+        /:\d{8}T\d{4}(\d{2})(Z?)$/,
+        (_, sec, z) =>
+          ":" + compact + "T" + clock + (time === oldTime ? sec : "00") + z,
       );
-    else set("DUE", day, ";VALUE=DATE");
+    } else set(name, compact + "T" + clock + "00");
   }
+  const dueTime = t.due ? (t.dueTime ?? old.dueTime) : "";
+  const start = t.start ?? old.start;
+  const startTime = start ? (t.startTime ?? old.startTime) : "";
+  const auto = t.repeat && !start;
+  const wasAuto =
+    old.repeat && !old.start && fields.some((l) => key(l) === "DTSTART");
+  if (t.repeat && !t.due) throw Error("重复任务需要截止日期");
+  setDate("DUE", t.due, dueTime, old.due, old.dueTime);
+  setDate(
+    "DTSTART",
+    auto ? t.due : start,
+    auto ? dueTime : startTime,
+    wasAuto ? old.due : old.start,
+    wasAuto ? old.dueTime : old.startTime,
+  );
   if (t.repeat !== old.repeat) set("RRULE", t.repeat ? "FREQ=" + t.repeat : "");
-  if (t.repeat) {
-    if (
-      !day ||
-      !fields.includes("DUE;VALUE=DATE:" + day) ||
-      (!old.repeat &&
-        fields.some(
-          (x) => key(x) === "DTSTART" && x !== "DTSTART;VALUE=DATE:" + day,
-        ))
-    )
-      throw Error("重复任务需要相同的全天开始和截止日期");
-    set("DTSTART", day, ";VALUE=DATE");
-  }
   if (!t.raw || old.done !== t.done) {
     set("STATUS", t.done ? "COMPLETED" : "NEEDS-ACTION");
     set("PERCENT-COMPLETE", t.done ? "100" : "0");

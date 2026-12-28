@@ -38,7 +38,23 @@ export function toggle(t) {
       d.setDate(day);
       due = iso(d);
     }
+    if (t.start) {
+      const days = (Date.parse(due) - Date.parse(t.due)) / 86400000;
+      return { ...t, due, start: shift(t.start, days) };
+    }
     return { ...t, due };
   }
   return { ...t, done: !t.done };
+}
+
+export function scheduleError(t) {
+  if (t.repeat && !t.due) return "请先选择重复任务的截止日期";
+  if (t.start && t.due) {
+    if (t.start > t.due) return "开始日期不能晚于截止日期";
+    if (Boolean(t.startTime) !== Boolean(t.dueTime))
+      return "请同时设置开始和截止时间，或都留空使用全天日期";
+    if (t.start === t.due && t.startTime && t.startTime >= t.dueTime)
+      return "截止时间需要晚于开始时间";
+  }
+  return "";
 }

@@ -37,7 +37,7 @@ import {
   CloudCheck,
   Inbox,
 } from "lucide-react";
-import { today, shift, toggle, colors, repeats } from "./tasks";
+import { today, shift, toggle, colors, repeats, scheduleError } from "./tasks";
 import { client } from "./dav";
 import "./style.css";
 import "./seasons.css";
@@ -123,6 +123,7 @@ function App({ initial, restored, restoreError }) {
     [expanded, setExpanded] = useState({});
   const [managed, setManaged] = useState(null);
   const [moving, setMoving] = useState([]);
+  const [childNames, setChildNames] = useState([]);
   const [destination, setDestination] = useState("");
   const [quick, setQuick] = useState(""),
     [side, setSide] = useState(() => window.innerWidth > 760),
@@ -305,13 +306,24 @@ function App({ initial, restored, restoreError }) {
     );
     return () => clearTimeout(timer);
   }, [api, online, busy, modal, conflict, data, retry]);
-  async function save(t, remove = false) {
+  async function save(t, remove = false, childTitles = []) {
     if (!t.title.trim() || !t.list) return setError("请填写任务名称并选择清单");
-    if (t.repeat && !t.due) return setError("请先选择重复任务的截止日期");
+    if (!remove && scheduleError(t)) return setError(scheduleError(t));
     if (remove && children(t).length) return setError("请先删除子任务");
     if (remove && !confirm("确定删除此任务？")) return;
     await run(async () => {
-      await update(change(data, t, remove, !!remote));
+      let next = change(data, t, remove, !!remote);
+      for (const title of childTitles) {
+        next = change(
+          next,
+          { ...fresh(t), title, priority: 0, tags: [] },
+          false,
+          !!remote,
+        );
+      }
+      await update(next);
+      if (childTitles.length)
+        setExpanded((prev) => ({ ...prev, [t.list + t.id]: true }));
       setModal("");
       if (!tasks.some((x) => equal(x, t))) setQuick("");
       if (t.parent)
@@ -391,6 +403,9 @@ function App({ initial, restored, restoreError }) {
       list: parent?.list || list(view)?.id || lists[0]?.id,
       notes: "",
       parent: parent?.id || "",
+      start: "",
+      startTime: "",
+      dueTime: parent?.dueTime || "",
       due: parent?.due || ([1, 2].includes(view) ? day : ""),
       priority: view === 3 ? 1 : 0,
       done: false,
@@ -399,6 +414,7 @@ function App({ initial, restored, restoreError }) {
     };
   }
   function open(t) {
+    setChildNames([]);
     setError("");
     setEdit(t);
     setModal("task");
@@ -431,7 +447,9 @@ function App({ initial, restored, restoreError }) {
       (filter === "全部优先级" || priorities[level(t.priority)] === filter),
   );
   const items = roots(visible);
-  const order = (a, b) => (a.due || "z").localeCompare(b.due || "z");
+  const order = (a, b) =>
+    (a.due || "z").localeCompare(b.due || "z") ||
+    (a.dueTime || "").localeCompare(b.dueTime || "");
   const groups = new Map();
   items
     .sort((a, b) =>
@@ -518,6 +536,7 @@ function App({ initial, restored, restoreError }) {
               >
                 <Calendar />
                 {dateLabel(t.due)}
+                {t.dueTime && " " + t.dueTime}
               </span>
             )}
             <button onClick={() => go(l.id)}>
@@ -801,7 +820,13 @@ function App({ initial, restored, restoreError }) {
                   else open(fresh());
                 }}
               >
-                <button title="添加任务" disabled={busy}>
+                <button
+                  type="button"
+                  title="新建任务"
+                  aria-label="新建任务"
+                  disabled={busy}
+                  onClick={() => open(fresh())}
+                >
                   <Plus size={22} />
                 </button>
                 <input
@@ -818,10 +843,13 @@ function App({ initial, restored, restoreError }) {
                 )}
                 <button
                   type="button"
-                  title="设置日期和任务详情"
+                  className="attributes"
+                  title="设置任务属性"
+                  disabled={busy}
                   onClick={() => open(fresh())}
                 >
-                  <Calendar />
+                  <SlidersHorizontal />
+                  设置属性
                 </button>
               </form>
             )
@@ -923,19 +951,25 @@ function App({ initial, restored, restoreError }) {
           close={close}
         >
           <form
+            className="task-editor"
             onSubmit={(e) => {
               e.preventDefault();
-              save({
-                ...edit,
-                title: edit.title.trim(),
-                tags: [
-                  ...new Set(edit.tags.map((x) => x.trim()).filter(Boolean)),
-                ],
-              });
+              save(
+                {
+                  ...edit,
+                  title: edit.title.trim(),
+                  tags: [
+                    ...new Set(edit.tags.map((x) => x.trim()).filter(Boolean)),
+                  ],
+                },
+                false,
+                existing ? [] : childNames.map((s) => s.trim()).filter(Boolean),
+              );
             }}
           >
             <fieldset disabled={busy || edit.readonly}>
               <input
+                aria-label="任务名称"
                 placeholder="任务名称"
                 autoFocus
                 required
@@ -943,7 +977,8 @@ function App({ initial, restored, restoreError }) {
                 onChange={(e) => patch({ title: e.target.value })}
               />
               <textarea
-                rows="3"
+                rows="2"
+                aria-label="备注"
                 placeholder="添加备注"
                 value={edit.notes}
                 onChange={(e) => patch({ notes: e.target.value })}
@@ -979,12 +1014,64 @@ function App({ initial, restored, restoreError }) {
                   </select>
                 </label>
                 <label>
+                  开始日期
+                  <input
+                    type="date"
+                    max={edit.due || undefined}
+                    value={edit.start || ""}
+                    onChange={(e) =>
+                      patch({
+                        start: e.target.value,
+                        startTime: e.target.value
+                          ? edit.startTime || (edit.dueTime ? "00:00" : "")
+                          : "",
+                      })
+                    }
+                  />
+                </label>
+                <label>
+                  开始时间
+                  <input
+                    type="time"
+                    value={edit.startTime || ""}
+                    onChange={(e) =>
+                      patch({
+                        startTime: e.target.value,
+                        start: edit.start || day,
+                      })
+                    }
+                  />
+                </label>
+                <label>
                   截止日期
                   <input
                     type="date"
                     required={!!edit.repeat}
                     value={edit.due}
-                    onChange={(e) => patch({ due: e.target.value })}
+                    min={edit.start || undefined}
+                    onChange={(e) =>
+                      patch({
+                        due: e.target.value,
+                        dueTime: e.target.value ? edit.dueTime : "",
+                      })
+                    }
+                  />
+                </label>
+                <label>
+                  截止时间
+                  <input
+                    type="time"
+                    value={edit.dueTime || ""}
+                    onChange={(e) =>
+                      patch({
+                        dueTime: e.target.value,
+                        due: edit.due || (edit.start > day ? edit.start : day),
+                        startTime:
+                          edit.start && e.target.value && !edit.startTime
+                            ? "00:00"
+                            : edit.startTime,
+                      })
+                    }
                   />
                 </label>
                 <label>
@@ -992,7 +1079,10 @@ function App({ initial, restored, restoreError }) {
                   <select
                     value={edit.repeat}
                     onChange={(e) =>
-                      patch({ repeat: e.target.value, due: edit.due || day })
+                      patch({
+                        repeat: e.target.value,
+                        due: edit.due || (edit.start > day ? edit.start : day),
+                      })
                     }
                   >
                     <option value="">不重复</option>
@@ -1003,6 +1093,28 @@ function App({ initial, restored, restoreError }) {
                     ))}
                   </select>
                 </label>
+                {!existing && (
+                  <label>
+                    父任务
+                    <select
+                      value={edit.parent}
+                      onChange={(e) => patch({ parent: e.target.value })}
+                    >
+                      <option value="">无父任务</option>
+                      {tasks
+                        .filter(
+                          (t) =>
+                            t.list === edit.list &&
+                            (!t.done || t.id === edit.parent),
+                        )
+                        .map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.title}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                )}
               </div>
               <label>
                 标签
@@ -1014,8 +1126,76 @@ function App({ initial, restored, restoreError }) {
                   }
                 />
               </label>
+              {tags.length > 0 && (
+                <div className="tag-options" aria-label="已有标签">
+                  {tags.map((name) => {
+                    const selected = edit.tags.some((x) => x.trim() === name);
+                    return (
+                      <button
+                        type="button"
+                        key={name}
+                        aria-pressed={selected}
+                        onClick={() => {
+                          const rest = edit.tags
+                            .map((t) => t.trim())
+                            .filter((t) => t && t !== name);
+                          patch({ tags: selected ? rest : [...rest, name] });
+                        }}
+                      >
+                        {selected ? <Check /> : <Hash />}
+                        {name}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               {edit.repeat && (
                 <small>勾选完成后，截止日期将推进到下一期。</small>
+              )}
+              {!existing && (
+                <div className="draft-children">
+                  {childNames.map((title, i) => (
+                    <div key={i}>
+                      <input
+                        aria-label={"子任务 " + (i + 1)}
+                        placeholder="子任务名称"
+                        autoFocus
+                        value={title}
+                        onChange={(e) =>
+                          setChildNames(
+                            childNames.map((text, n) =>
+                              i === n ? e.target.value : text,
+                            ),
+                          )
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                            e.preventDefault();
+                            if (title.trim())
+                              setChildNames([...childNames, ""]);
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        aria-label="移除子任务"
+                        onClick={() =>
+                          setChildNames(childNames.filter((_, n) => n !== i))
+                        }
+                      >
+                        <X />
+                      </button>
+                    </div>
+                  ))}
+                  <button
+                    className="accent-text"
+                    type="button"
+                    onClick={() => setChildNames([...childNames, ""])}
+                  >
+                    <Plus />
+                    添加子任务
+                  </button>
+                </div>
               )}
               {existing && lists.length > 1 && (
                 <button type="button" onClick={startMove}>
@@ -1063,7 +1243,7 @@ function App({ initial, restored, restoreError }) {
               </button>
               {!edit.readonly && (
                 <button className="primary" disabled={busy}>
-                  保存
+                  {existing ? "保存" : "创建任务"}
                 </button>
               )}
             </footer>
@@ -1474,7 +1654,10 @@ function describe(t) {
   return [
     t.title,
     t.done ? "已完成" : "未完成",
+    t.start,
+    t.startTime,
     t.due,
+    t.dueTime,
     t.notes,
     t.tags.join(", "),
     priorities[level(t.priority)],

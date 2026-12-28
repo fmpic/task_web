@@ -157,3 +157,87 @@ test("manage lists from sidebar, open family move and confirm local deletion", a
   assert.ok(!data.tasks.some((t) => t.list === "0"));
   assert.equal(document.querySelectorAll(".manage").length, 3);
 });
+
+test("new task exposes its fields and selectable tags before saving", async () => {
+  const { window } = parseHTML(
+    '<html><body><div id="root"></div></body></html>',
+  );
+  window.document.oninput = null;
+  const local = sample();
+  const store = new Map([["tasks.local.1", JSON.stringify(local)]]);
+  Object.assign(globalThis, {
+    window,
+    document: window.document,
+    innerWidth: 390,
+    localStorage: {
+      getItem: (k) => store.get(k),
+      setItem: (k, v) => store.set(k, v),
+    },
+  });
+  const js = readdirSync("./dist/assets").find((f) => f.endsWith(".js"));
+  await import("./dist/assets/" + js + "?new-task");
+  await wait(80);
+  const find = (s) => document.querySelector(s);
+  const click = async (selector) => {
+    find(selector).click();
+    await wait(25);
+  };
+  await click(".quick .attributes");
+  assert.equal(find("h2").textContent, "新建任务");
+  for (const label of [
+    "清单",
+    "优先级",
+    "重复",
+    "开始日期",
+    "开始时间",
+    "截止日期",
+    "截止时间",
+    "标签",
+    "父任务",
+  ])
+    assert.ok(find(".modal").textContent.includes(label));
+  assert.ok(find(".modal textarea"));
+  await click(".draft-children>button");
+  assert.ok(find(".draft-children input"));
+  await click(".draft-children>div button");
+  assert.equal(find(".draft-children input"), null);
+  await click(".tag-options button");
+  assert.equal(
+    find(".tag-options button").getAttribute("aria-pressed"),
+    "true",
+  );
+  await click(".modal header button");
+  await click(".quick button:first-child");
+  assert.equal(find("h2").textContent, "新建任务");
+  assert.equal(
+    find(".tag-options button").getAttribute("aria-pressed"),
+    "false",
+  );
+  assert.equal(store.size, 1);
+  const type = async (selector, value) => {
+    const el = find(selector);
+    el.type = "text";
+    const setter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      "value",
+    ).set;
+    setter.call(el, value);
+    el.dispatchEvent(new window.Event("input", { bubbles: true }));
+    await wait(20);
+  };
+  await type('.task-editor input[aria-label="任务名称"]', "新任务标题");
+  await click(".tag-options button");
+  await click(".draft-children>button");
+  await type(".draft-children input", "子任务一");
+  find(".task-editor").dispatchEvent(
+    new window.Event("submit", { bubbles: true, cancelable: true }),
+  );
+  await wait(40);
+  const saved = JSON.parse(store.get("tasks.workspace.v2")).local.tasks;
+  const [parent, child] = saved.slice(-2);
+  assert.equal(parent.title, "新任务标题");
+  assert.equal(parent.tags[0], local.tasks[0].tags[0]);
+  assert.equal(child.title, "子任务一");
+  assert.equal(child.parent, parent.id);
+  assert.equal(child.list, parent.list);
+});

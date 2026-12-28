@@ -19,6 +19,17 @@ export function change(data, t, remove, connected) {
   return { ...data, tasks, pending };
 }
 function equivalent(a, b) {
+  for (const key of ["start", "startTime", "dueTime"]) {
+    if (
+      key === "start" &&
+      a.repeat &&
+      a.start === a.due &&
+      !b.start &&
+      a.startTime === a.dueTime
+    )
+      continue;
+    if (a[key] !== undefined && (a[key] || "") !== (b[key] || "")) return false;
+  }
   return (
     ["title", "notes", "priority", "repeat", "done", "due", "parent"].every(
       (k) => (a[k] ?? "") === (b[k] ?? ""),
