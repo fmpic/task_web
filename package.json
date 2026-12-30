@@ -5,6 +5,7 @@
   "scripts": {
     "build": "vite build && node preview.js",
     "dev": "vite",
+    "tui": "node tui/index.js",
     "start": "vite preview",
     "test": "npm run build && node --test --test-reporter=spec *.test.js"
   },

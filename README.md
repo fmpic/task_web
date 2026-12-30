@@ -17,6 +17,35 @@ npm run dev
 
 执行 `npm run build` 生成静态文件，`npm start` 预览生产构建，`npm test` 重新构建并测试。部署后无需 Node.js 或 Python。
 
+## 终端客户端（`tui/`）
+
+在仓库根目录执行 `npm ci`（含开发依赖 `linkedom`）后运行 `npm run tui`，无需启动 Web 服务。首次启动按 `L` 新建清单，输入名称后按两次回车保存；或按 `u` 连接 Radicale。按 `?` 查看快捷键。
+
+本地清单、远端缓存、待同步操作和主题保存在 `${XDG_DATA_HOME:-$HOME/.local/share}/tasks-tui/tasks.json`。旧版 TUI 的本地清单会自动读取。任务数据未加密，不与浏览器共享存储，连接服务器不会上传本地清单。登录默认只对当前进程有效，可选用 Linux Secret Service（需 `secret-tool` 和可用的系统密钥环）记住登录。密码不写入 JSON，建议使用 HTTPS。
+
+连接已有的 Radicale 清单（Bash 示例）：
+
+```bash
+read -rsp 'CalDAV 密码: ' dav_password; echo
+TASKS_URL=https://dav.example.com/alice/ TASKS_USER=alice TASKS_PASSWORD="$dav_password" npm run tui
+unset dav_password
+```
+
+登录后在主界面约每分钟同步一次，修改后会尽快同步。网络中断、退出登录或重启后仍可查看缓存并继续编辑。`r` 立即同步，`u` 处理冲突、重新登录或清除缓存并返回本地。清除缓存会丢弃尚未同步的改动。`R` 从磁盘重新载入其他实例的更改。远端删除清单和移动整组任务需要联网，保护规则与 Web 版相同。
+
+| 快捷键 | 操作 |
+| --- | --- |
+| `1`–`5`、`v` | 全部待办、今天、未来 7 天、重要、已完成；导航到清单和标签 |
+| `↑/↓` 或 `j/k`、`←/→` 或 `Tab` | 选择任务或菜单项；切换清单 |
+| `/`、`s`、`f`、`g` | 全局搜索、分组排序、优先级筛选、折叠分组 |
+| `n`、`a`、`Enter` | 快速添加（输入中按 Tab 设置属性）、完整新建、编辑详情。上下选择字段，回车修改，最后选择「保存」 |
+| `i`、`e`、`t`、`p`、空格、`d` | 阅读完整内容、改名、截止日期、优先级、完成、删除 |
+| `c`、`x`、`m` | 新建子任务、展开子任务、移动整组 |
+| `L`、`l`、`T` | 新建清单、管理清单、切换四季配色 |
+| `Esc`、`Ctrl+U`、`q` | 返回或清除搜索、清空输入、退出主界面 |
+
+日期格式为 `YYYY-MM-DD`，可加 ` HH:MM`。备注用 `\n` 表示换行。输入标签时使用中文或英文逗号分隔。
+
 ## 跨域配置
 
 将以下内容合并到 Radicale 的 [headers 配置](https://radicale.org/v3.html#configuration-headers)。将示例中的网页来源换成实际协议、域名及非默认端口，不包含路径或末尾斜杠。若已在反向代理配置 CORS，请只在一处设置这些头。
