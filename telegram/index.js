@@ -4,6 +4,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { Workspace } from "../tui/store.js";
 import { bot, authorized } from "./bot.js";
 import { notify } from "./reminders.js";
+import { registerMenu, sendPanel } from "./menu.js";
 
 const {
   TELEGRAM_BOT_TOKEN: token,
@@ -52,21 +53,29 @@ async function call(method, body) {
   return result.result;
 }
 let lastSend = 0;
-async function send(text, keyboard) {
+async function send(text, keyboard, messageId) {
   const wait = lastSend + 1050 - Date.now();
   if (wait > 0) await sleep(wait);
   lastSend = Date.now();
-  return call("sendMessage", {
-    chat_id: owner,
-    text,
-    link_preview_options: { is_disabled: true },
-    reply_markup: keyboard ? { inline_keyboard: keyboard } : undefined,
-  });
+  return sendPanel(call, owner, text, keyboard, messageId);
 }
 const app = bot(ws, send, credentials);
 let nextSync = 0,
-  nextCheck = 0;
+  nextCheck = 0,
+  nextMenu = 0;
 async function tick() {
+  if (ws.state.started && Date.now() >= nextMenu) {
+    try {
+      await registerMenu(call, owner);
+      nextMenu = Infinity;
+    } catch (error) {
+      nextMenu = Date.now() + 1000 * Math.max(60, error.retry || 0);
+      console.error(
+        "Telegram 命令菜单设置失败，将自动重试",
+        error.telegram || "",
+      );
+    }
+  }
   if (Date.now() >= nextSync) {
     nextSync = Date.now() + 60000;
     try {

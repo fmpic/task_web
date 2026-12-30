@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Workspace, fresh } from "./tui/store.js";
 import { authorized, bot } from "./telegram/bot.js";
+import { registerMenu, sendPanel } from "./telegram/menu.js";
 import {
   dueTime,
   notify,
@@ -17,8 +18,8 @@ function setup(t) {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const ws = new Workspace(join(dir, "test.json"));
   const messages = [];
-  const send = async (text, k = []) =>
-    messages.push({ text, buttons: k.flat() });
+  const send = async (text, k = [], messageId) =>
+    messages.push({ text, buttons: k.flat(), messageId });
   const app = bot(ws, send);
   const say = (text) => app.handle({ message: { text } });
   const click = async (label) => {
@@ -26,7 +27,9 @@ function setup(t) {
     const btn = last.buttons.find((b) => b.text.startsWith(label));
     assert.ok(btn, JSON.stringify(last));
     assert.ok(Buffer.byteLength(btn.callback_data) <= 64);
-    await app.handle({ callback_query: { data: btn.callback_data } });
+    await app.handle({
+      callback_query: { data: btn.callback_data, message: { message_id: 42 } },
+    });
     return btn.callback_data;
   };
   return { ws, messages, send, app, say, click };
@@ -163,4 +166,69 @@ test("Telegram /remind 快捷创建、提醒偏好和完成回写", async (t) =>
   assert.match(messages.at(-1).text, /⏰ 取快递/);
   await click("完成");
   assert.ok(ws.data.tasks[0].done);
+});
+
+test("Telegram 原生命令只注册到指定私聊，菜单命令均可直接点击", async (t) => {
+  const call = t.mock.fn(async () => true);
+  await registerMenu(call, "123");
+  const [[method, body], button] = call.mock.calls.map((c) => c.arguments);
+  assert.equal(method, "setMyCommands");
+  assert.deepEqual(body.scope, { type: "chat", chat_id: 123 });
+  assert.deepEqual(button, [
+    "setChatMenuButton",
+    { chat_id: 123, menu_button: { type: "commands" } },
+  ]);
+  const { ws, say, messages } = setup(t);
+  ws.list(null, "工作");
+  for (const { command } of body.commands) {
+    await say("/" + command);
+    assert.doesNotMatch(messages.at(-1).text, /⚠️|格式：/);
+    if (command !== "help")
+      assert.doesNotMatch(messages.at(-1).text, /私人任务助手/);
+  }
+});
+test("快捷提醒按选择的时间到期，原消息导航，提醒本身不被改写", async (t) => {
+  const { ws, say, click, send, messages } = setup(t);
+  ws.list(null, "工作");
+  configure(ws, { minutes: 60 });
+  t.mock.timers.enable({
+    apis: ["Date"],
+    now: new Date("2030-02-01T23:55:00"),
+  });
+  await say("/remind");
+  await say("关烤箱");
+  await click("10 分钟后");
+  assert.equal(messages.at(-1).messageId, 42);
+  assert.equal(ws.data.tasks[0].due, "2030-02-02");
+  assert.equal(ws.data.tasks[0].dueTime, "00:05");
+  const size = messages.length;
+  await notify(ws, send);
+  assert.equal(messages.length, size);
+  await notify(ws, send, Date.now() + 600000);
+  await click("完成");
+  assert.equal(messages.at(-1).messageId, undefined);
+  assert.ok(ws.data.tasks[0].done);
+});
+test("菜单消息不可编辑时回退发送新消息，限流不重复发送", async (t) => {
+  const call = t.mock.fn(async (method) => {
+    if (method === "editMessageText") throw { telegram: 400 };
+  });
+  await sendPanel(call, "123", "主页", [], 42);
+  assert.deepEqual(
+    call.mock.calls.map((c) => c.arguments[0]),
+    ["editMessageText", "sendMessage"],
+  );
+  assert.equal(call.mock.calls[0].arguments[1].message_id, 42);
+  await assert.rejects(
+    sendPanel(
+      async () => {
+        throw { telegram: 429 };
+      },
+      "123",
+      "主页",
+      [],
+      42,
+    ),
+    { telegram: 429 },
+  );
 });

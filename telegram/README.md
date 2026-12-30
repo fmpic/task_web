@@ -48,6 +48,10 @@ node --env-file="$HOME/.config/tasks/telegram.env" telegram/index.js
 
 ## 使用
 
+首次私聊发送 `/start` 后，直接点输入框旁的「菜单」选择今天、快速添加、新建提醒等操作，无需手输命令或到 BotFather 配置。已有用户重启 Bot 后也会自动注册。Bot 使用 [setMyCommands](https://core.telegram.org/bots/api#setmycommands) 和 [setChatMenuButton](https://core.telegram.org/bots/api#setchatmenubutton)，只更新 `TELEGRAM_USER_ID` 对应私聊的命令和菜单按钮，不修改全局菜单。注册失败不影响普通命令，服务会自动重试。
+
+主页采用双列按钮。翻页、返回和打开详情时直接更新当前菜单消息；原消息不能编辑时会发送新菜单。提醒通知独立保留。
+
 | 命令 | 操作 |
 | --- | --- |
 | `/start`、`/help`、`/cancel` | 主页、帮助、取消当前操作 |
@@ -55,6 +59,7 @@ node --env-file="$HOME/.config/tasks/telegram.env" telegram/index.js
 | `/add 买牛奶`、`/new` | 快速添加、完整新建；使用当前选中的清单，否则默认第一个清单 |
 | `/search 关键词` | 跨清单搜索标题、备注与标签 |
 | `/lists`、`/account`、`/sync` | 清单管理、账号与冲突、手动同步 |
+| `/remind` | 输入事项，再点 10 分钟、30 分钟、1 小时、2 小时后或指定日期和时间。相对时间向上取整到分钟，按到期时间提醒，不叠加全局提前量；总开关仍生效 |
 | `/remind 2030-05-20 14:30 预约牙医` | 按 Bot 时区新建带截止时间的任务，遵循当前提醒设置 |
 | `/reminders` | 提醒总开关、提前分钟数、全天任务提醒时间 |
 

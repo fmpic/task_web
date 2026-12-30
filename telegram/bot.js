@@ -13,7 +13,7 @@ import {
   key,
   match,
 } from "../tui/views.js";
-import { toggle, today } from "../tasks.js";
+import { toggle, today, iso } from "../tasks.js";
 import { seasons, seasonFor } from "../seasons.js";
 import { count } from "../sync.js";
 import {
@@ -163,7 +163,45 @@ export function bot(ws, send, credentials) {
     nav.collapsed.clear();
     show();
   }
+  function quickReminder() {
+    draft(); // Check for a usable list before asking for input.
+    ask("提醒我做什么？", "", (title) => {
+      if (!title) throw Error("请输入任务名称");
+      const prefs = settings(ws);
+      menu(
+        "⏰ " + title,
+        () => [
+          ...[10, 30, 60, 120].map((minutes) => [
+            minutes < 60 ? `${minutes} 分钟后` : `${minutes / 60} 小时后`,
+            () => {
+              const date = new Date(
+                Math.ceil(Date.now() / 60000) * 60000 + minutes * 60000,
+              );
+              const task = {
+                ...draft(),
+                title,
+                due: iso(date),
+                dueTime: date.toTimeString().slice(0, 5),
+              };
+              save(task);
+              if (prefs.minutes) customize(ws, task, 0);
+              notice = `已创建「${title}」· ${task.due} ${task.dueTime} · ${prefs.enabled ? "到期提醒" : "全局提醒已关闭，请用 /reminders 启用"}`;
+            },
+          ]),
+          [
+            "指定日期和时间",
+            () =>
+              ask("截止时间 YYYY-MM-DD HH:MM（使用全局提前设置）", "", (s) =>
+                remind(`${s} ${title}`),
+              ),
+          ],
+        ],
+        `相对时间按分钟向上取整，到期提醒。时区：${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
+      );
+    });
+  }
   function remind(value) {
+    if (!value) return quickReminder();
     const match = /^(\d{4}-\d\d-\d\d \d\d:\d\d) (.+)$/.exec(value);
     if (!match) throw Error("格式：/remind YYYY-MM-DD HH:MM 任务名称");
     const fields = datePatch("due", match[1]);
@@ -402,8 +440,9 @@ export function bot(ws, send, credentials) {
       ],
       `${day} 今日完成 ${daily.filter((t) => t.done).length}/${daily.length}\n${ws.account ? `${ws.api ? "CalDAV" : "离线"} · 待同步 ${count(ws.data)} ${status}` : "本地模式"}${ws.conflict ? " · ⚠️ 有冲突" : ""}`,
     );
+    ui.stack.at(-1).home = true;
   }
-  async function render() {
+  async function render(messageId) {
     if (!ui.stack.length && !prompt) home();
     buttons = new Map();
     snapshot = JSON.stringify(ws.data);
@@ -448,8 +487,10 @@ export function bot(ws, send, credentials) {
         panel.title +
         (panel.body ? "\n" + panel.body : "") +
         (pages > 1 ? `\n${panel.page + 1}/${pages}` : "");
-      for (const item of items.slice(panel.page * 10, panel.page * 10 + 10))
-        row(item);
+      const page = items.slice(panel.page * 10, panel.page * 10 + 10);
+      const columns = panel.home ? 2 : 1;
+      for (let i = 0; i < page.length; i += columns)
+        row(...page.slice(i, i + columns));
       if (!items.length && !panel.body) text += "\n暂无内容";
       if (pages > 1)
         row(
@@ -486,20 +527,23 @@ export function bot(ws, send, credentials) {
               ),
           ],
         );
-      if (
-        panel.tasks ||
-        (ui.stack.length === 1 && panel.title.includes("Tasks ·"))
-      )
+      if (panel.tasks || panel.home) {
         row(
-          ["快添", () => add()],
-          ["新建", () => editor(draft())],
+          ["➕ 快添", () => add()],
+          ["⏰ 提醒", quickReminder],
           ["搜索", () => search()],
         );
-      row(...(ui.stack.length > 1 ? [["返回", back]] : []), ["主页", home]);
+        row(
+          ["完整新建", () => editor(draft())],
+          panel.home ? ["立即同步", sync] : ["主页", home],
+        );
+      } else
+        row(...(ui.stack.length > 1 ? [["返回", back]] : []), ["主页", home]);
     }
     const chars = Array.from(text);
+    if (chars.length > 2000) messageId = undefined;
     while (chars.length > 2000) await send(chars.splice(0, 2000).join(""));
-    await send(chars.join(""), keyboard);
+    await send(chars.join(""), keyboard, messageId);
   }
   async function submit(value) {
     const input = prompt;
@@ -560,6 +604,11 @@ export function bot(ws, send, credentials) {
   }
   return {
     async handle(update) {
+      const q = update.callback_query;
+      // Reminder and expired buttons must never overwrite their original messages.
+      const messageId = buttons.has(q?.data)
+        ? q.message?.message_id
+        : undefined;
       try {
         await dispatch(update);
       } catch (e) {
@@ -569,7 +618,7 @@ export function bot(ws, send, credentials) {
         }
         notice = "⚠️ " + e.message;
       }
-      await render();
+      await render(messageId);
     },
     setStatus(s) {
       status = s;
